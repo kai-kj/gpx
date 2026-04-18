@@ -4,4 +4,6 @@
 __pycache__/
 uv.lock
 
+/cache/
 /data/
+/out/

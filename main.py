@@ -7,6 +7,7 @@ import geopandas as gpd
 import pandas as pd
 from pygeoops import centerline
 import shapely
+import osmnx as ox
 
 # %% setup
 
@@ -66,7 +67,6 @@ print(f"loaded {len(tracks)} tracks")
 
 regions_of_interest = [("Zürich", "Switzerland"), ("Valencia", "Spain"), ("Limburg", "Netherlands")]
 
-# regions_of_interest = [("Valencia", "Spain")]
 regions_of_interest = pd.DataFrame(regions_of_interest, columns=["province", "country"])
 regions_of_interest = regions.merge(regions_of_interest, on=["province", "country"], how="inner")
 
@@ -95,23 +95,56 @@ for province in provinces_list:
 
 tracks_of_interest_clean = gpd.GeoDataFrame(tracks_of_interest_clean, crs="EPSG:3857").explode(index_parts=False)
 
+
 # %%
 
-fig, ax = plt.subplots(1, len(provinces_list), figsize=(20 * len(provinces_list), 20))
+
+def get_osm_data(within: gpd.GeoDataFrame | gpd.GeoSeries, tags: dict[str, list[str]]) -> gpd.GeoDataFrame:
+    ox.settings.cache_folder = "./cache/"
+    within_bounds = tuple([float(v) for v in within.to_crs("EPSG:4326").total_bounds])
+
+    results = []
+
+    for k, v in tags.items():
+        for vv in v:
+            print(f"  getting {k}={vv} in {", ".join([f"{v:.02f}" for v in within_bounds])}")
+            results.append(ox.features_from_bbox(within_bounds, {k: [vv]}).to_crs("EPSG:3857"))  # type: ignore
+
+    return gpd.GeoDataFrame(pd.concat(results), crs="EPSG:3857")
+
 
 for i, p in enumerate(provinces_list):
+    print(f"plotting {p}")
+
+    fig, ax = plt.subplots(figsize=(20, 20))
+
     current_tracks: gpd.GeoDataFrame \
         = tracks_of_interest_clean[tracks_of_interest_clean["province"] == p]  # type: ignore
 
-    current_tracks.plot(ax=ax[i], color="black")
+    current_bounds = gpd.GeoSeries(shapely.box(*current_tracks.total_bounds), crs=current_tracks.crs)  # type: ignore
+    current_bounds = current_bounds.scale(1.1, 1.1)
 
-    # ax[i].set_xlim(current_tracks.total_bounds[0], current_tracks.total_bounds[2])
-    # ax[i].set_ylim(current_tracks.total_bounds[1], current_tracks.total_bounds[3])
-    ax[i].axis("off")
+    trees = get_osm_data(current_bounds, {"natural": ["wood"], "landuse": ["forest"]})
+    rivers = get_osm_data(current_bounds, {"waterway": ["river", "stream", "canal"]})
+    lakes = get_osm_data(current_bounds, {"natural": ["water", "wetland"]})
+    buildings = get_osm_data(current_bounds, {"landuse": ["industrial", "residential"]})
 
-fig.tight_layout()
-fig.show()
+    current_bounds.plot(ax=ax, color="beige")
+    trees.plot(ax=ax, color="yellowgreen")
+    rivers.plot(ax=ax, color="skyblue")
+    lakes.plot(ax=ax, color="skyblue")
+    buildings.plot(ax=ax, color="silver")
+    current_tracks.plot(ax=ax, color="red")
+
+    ax.set_xlim(current_bounds.total_bounds[0], current_bounds.total_bounds[2])
+    ax.set_ylim(current_bounds.total_bounds[1], current_bounds.total_bounds[3])
+    ax.axis("off")
+
+    fig.tight_layout()
+    fig.savefig(f"out/{p.lower()}.png", bbox_inches="tight", pad_inches=0, dpi=200)
+    fig.show()
 
 # %%
 
-tracks_of_interest_clean.to_file("tracks_clean.gpkg")
+tracks_of_interest[tracks_of_interest_clean.columns].to_file("out/tracks.gpkg")
+tracks_of_interest_clean.to_file("out/tracks_clean.gpkg")
