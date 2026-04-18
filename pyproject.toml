@@ -1,0 +1,18 @@
+[project]
+name = "gpx"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "cartopy>=0.23.0",
+    "centerline>=1.1.1",
+    "geopandas>=1.0.1",
+    "matplotlib>=3.9.4",
+    "networkx>=3.6.1",
+    "numpy>=2.0.2",
+    "osmnx>=2.1.0",
+    "pandas>=2.3.3",
+    "pygeoops>=0.6.0",
+    "shapely>=2.1.2",
+]
